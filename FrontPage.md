@@ -4,6 +4,14 @@ This is a wiki dedicated to hosting documentation, hints and assorted
 notes about the Squid Web Cache. Eventually it will host the Squid FAQ
 and assorted documentation.
 
+# Squid Sprint
+
+Recently an informal squid sprint was held in Stockholm, hosted by
+[HenrikNordström](/HenrikNordstr%C3%B6m). Some of the topics of
+discussion...
+
+  - \["StoreAPI"\]
+
 Interesting starting points:
 
   - [RecentChanges](/RecentChanges): see where people are currently
