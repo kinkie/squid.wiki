@@ -40,3 +40,25 @@ instances
             +-----------+----+------+
             |
          UFSSwapDir   ...   ... .... ...
+
+Replacement policies - as decorators.
+
+  - first a new class
+
+<!-- end list -->
+
+    class StoreLRU : public Store;
+
+  - And when we build the in memory structure:
+
+<!-- end list -->
+
+    Store::Root() -- StoreController
+                        |
+                     StoreHashIndex
+                        |
+            +-----------+-----------+
+            |           |
+         StoreLru    StoreHeap ....
+            |           |
+         UFSSwapDir  UfsSwapDir ...
