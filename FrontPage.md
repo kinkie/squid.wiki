@@ -21,3 +21,15 @@ Interesting starting points:
 
 You can find information about what a Wiki is and how to use it at
 [AboutWiki](AboutWiki).
+
+# Other Squid-related resources
+
+  - The main \[<http://www.squid-cache.org/> Squid site\]
+
+  - The current version of the
+    \[<http://www.squid-cache.org/Doc/FAQ/FAQ.html> Squid FAQ\]
+
+  - The \[<http://devel.squid-cache.org> Squid development site\]
+
+  - The \[<http://www.squid-cache.org/bugs/index.cgi> Bugzilla\]
+    database
