@@ -1,0 +1,19 @@
+function FindProxyForURL(url,host)
+{
+// Hostname without domainname or host within our own domain?
+// Try them directly:
+// http://www.domain.com actually lives before the firewall, so
+// make an exception:
+if ((isPlainHostName(host)||dnsDomainIs( host,".domain.com")) &&
+        !localHostOrDomainIs(host, "www.domain.com"))
+        return "DIRECT";
+
+// First try proxy1 then proxy2. One server mostly caches '.com'
+// to make sure both servers are not
+// caching the same data in the normal situation. The other
+// server caches the other domains normally.
+// If one of 'm is down the client will try the other server.
+else if (shExpMatch(host, "*.com"))
+        return "PROXY proxy1.domain.com:8080; PROXY proxy2.domain.com:8081; DIRECT";
+return "PROXY proxy2.domain.com:8081; PROXY proxy1.domain.com:8080; DIRECT";
+}
