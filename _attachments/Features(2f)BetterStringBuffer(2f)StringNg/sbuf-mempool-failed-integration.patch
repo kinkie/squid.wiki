@@ -1,0 +1,419 @@
+=== modified file 'src/Mem.h'
+--- src/Mem.h	2009-01-21 03:47:47 +0000
++++ src/Mem.h	2009-03-02 15:16:26 +0000
+@@ -56,4 +56,9 @@
+     static void RegisterWithCacheManager(void);
+ };
+ 
++/**
++ * The system page size, as detected at runtime.
++ */
++extern const size_t squidSystemPageSize;
++
+ #endif /* SQUID_MEM */
+
+=== modified file 'src/MemBlob.cc'
+--- src/MemBlob.cc	2009-02-26 17:23:08 +0000
++++ src/MemBlob.cc	2009-03-02 17:08:39 +0000
+@@ -61,6 +61,7 @@
+  */
+ MemBlob::MemBlob(MemBlob::size_type size)
+ {
++    debugs(MEMBLOB_DEBUGSECTION,9,HERE << "size=" << size);
+     memAlloc(size);
+ }
+ 
+@@ -68,31 +69,20 @@
+ /**
+  * Importer from the unmanaged world. Takes as argument a char* and a length,
+  * and builds a managed MemBlob out of those.
+- * If isLiteral is true, then the imported block will not be freed by the
+- * destructor.
+  */
+ MemBlob::MemBlob(char * memBlock,
+-    MemBlob::size_type memSize, bool literal)
+-    :mem(memBlock), bufSize(memSize), bufUsed(memSize), isLiteral(literal),
+-     isImported(false)
++    MemBlob::size_type memSize)
+ {
++    debugs(MEMBLOB_DEBUGSECTION,9,HERE << "importing" << memBlock);
++    memAlloc(memSize);
++    append(memBlock,memSize);
+ }
+ 
+ MemBlob::~MemBlob()
+ {
+     debugs(MEMBLOB_DEBUGSECTION,DBG_DATA,MYNAME << "this=" << (void*) this);
+     --stats.live;
+-    if (!isLiteral) {
+-        if (isImported) {
+-            debugs(MEMBLOB_DEBUGSECTION,DBG_DATA,HERE << "isImported. Freeing");
+-            xfree(mem);
+-        } else {
+-            debugs(MEMBLOB_DEBUGSECTION,DBG_DATA,HERE << "mempool-freeing");
+-            memFreeString(bufSize,mem);
+-        }
+-    } else {
+-        debugs(MEMBLOB_DEBUGSECTION,DBG_DATA,HERE << "isLiteral. Not freeing");
+-    }
++    memFreeString(bufSize,mem);
+ }
+ 
+ #ifndef _USE_INLINE_
+
+=== modified file 'src/MemBlob.cci'
+--- src/MemBlob.cci	2009-02-25 15:46:15 +0000
++++ src/MemBlob.cci	2009-03-02 16:48:13 +0000
+@@ -41,9 +41,9 @@
+     Must(mem);
+     bufSize=actualAlloc;
+     bufUsed=0;
+-    isLiteral=false;
+     debugs(MEMBLOB_DEBUGSECTION,8,
+-        MYNAME << "this=" <<(void *)this <<"requested="<<size);
++        HERE << "this=" <<(void *)this <<", requested=" << size <<
++        ", received=" << bufSize);
+     ++stats.live;
+     ++stats.alloc;
+ }
+
+=== modified file 'src/MemBlob.h'
+--- src/MemBlob.h	2009-02-26 17:23:08 +0000
++++ src/MemBlob.h	2009-03-02 15:39:32 +0000
+@@ -34,6 +34,7 @@
+ 
+ #define MEMBLOB_DEBUGSECTION 24
+ 
++#define FORCEDEBUG 1
+ #include "config.h"
+ #include "RefCount.h"
+ #include "protos.h"
+@@ -72,8 +73,6 @@
+     char *mem;         /// The block of memory
+     size_type bufSize; /// Size of the allocated memory
+     size_type bufUsed; /// How much of the memory is actually used
+-    bool isLiteral;    /// a literal will not be freed upon destruction
+-    bool isImported;   /// an imported string, will not be freed via mempools
+ 
+     //do not meddle with. Use getStats to obtain a copy for dumping
+     static MemBlobStats stats;
+@@ -87,7 +86,7 @@
+     public:
+     MemBlob(size_type size);
+ 
+-    MemBlob(char * memBlock, size_type memSize, bool literal=false);
++    MemBlob(char * memBlock, size_type memSize);
+ 
+     ~MemBlob();
+ 
+
+=== modified file 'src/SBuf.cc'
+--- src/SBuf.cc	2009-02-26 17:23:08 +0000
++++ src/SBuf.cc	2009-03-02 17:12:12 +0000
+@@ -41,11 +41,6 @@
+ MemBlob::Pointer SBuf::storePrototype=0;
+ 
+ 
+-#if 0
+-#undef debugs
+-#define debugs(X,Y,Z) do { std::cerr << Z << std::endl ;} while (0);
+-#endif
+-
+ SBufStats::SBufStats()
+     : alloc(0), live(0), qset(0), sset(0), qget(0), sget(0)
+ {}
+@@ -167,9 +162,11 @@
+         debugs(SBUF_DEBUGSECTION, 7, HERE << "not growing");
+     }
+     MemBlob::Pointer newbuf=new MemBlob(estimateCapacity(minsize));
+-    newbuf->append(buf(),length());
++    if (length()>0)
++        newbuf->append(buf(),length());
+     store_=newbuf;
+     off_=0;
++    // len_ remains the same after the realloc
+     ++MemBlob::stats.realloc;
+     ++nreallocs;
+     debugs(SBUF_DEBUGSECTION, 7, HERE << "new store capacity: " << store_->bufSize);
+@@ -186,7 +183,7 @@
+     store_=getStorePrototype(); //uncomment to actually free storage upon clear()
+ #else
+     //enabling this code path, we try to release the store without deallocating it.
+-    if (store_->RefCountCount() == 1 && !store_->isLiteral)
++    if (store_->RefCountCount() == 1)
+         store_->bufUsed=0;
+ #endif
+     len_=0;
+@@ -342,8 +339,8 @@
+ 
+         //we can assume that we'll need to append at least strlen(fmt) bytes,
+         //times 1.2 for instance...
+-    if (!store_->canAppend(bufEnd(),strlen(fmt)*12/10)) {
+-        grow(length()+(strlen(fmt)*12/10));
++    if (!store_->canAppend(bufEnd(),strlen(fmt)*2)) {
++        grow(length()+(strlen(fmt)*2));
+     }
+ 
+     while (length() <= max_kbuf_size) {
+@@ -364,7 +361,7 @@
+         /* snprintf on FreeBSD returns at least free_space on overflows */
+ 
+         if (sz < 0 || sz >= (int)store_->freeSpace())
+-            grow(length()*12/10); ///TODO: understand how to best grow
++            grow(length()+sz*2); /// \todo tune heuristics
+         else
+             break;
+     }
+@@ -579,7 +576,6 @@
+     if (len==npos)
+         len=strlen(cstr);
+ 	store_=new MemBlob(cstr,len); //everything's used as far as we know
+-	store_->isImported=true;
+ 	off_=0;
+ 	len_=len;
+ 	nreallocs=0;
+@@ -588,24 +584,6 @@
+ }
+ 
+ /**
+- * Factory method: import a literal NULL-terminated C-string.
+- * The data ARE NOT COPIED and WILL NOT BE FREED when the SBuf is destroyed.
+- * The ONLY USE for this function is to construct a SBuf out of a C String literal.
+- * \example SBuf foo=SBuf::importLiteral("bar");
+- *
+- */
+-SBuf SBuf::importLiteral(const char *cstr)
+-{
+-    SBuf rv;
+-    rv.store_=new MemBlob((char*)cstr,strlen(cstr),true);
+-    rv.off_=0;
+-    rv.len_=strlen(cstr);
+-    rv.nreallocs=0;
+-    ++stats.qset;
+-    return rv;
+-}
+-
+-/**
+  * exports the SBuf by copying the string. Freeing the returned
+  * char* is up to the caller, which MUST free() it.
+  * The returned string's contents are
+@@ -928,12 +906,6 @@
+     return rv;
+ }
+ 
+-/**
+- * System pagesize, detected at startup-time.
+- * Used for various memory management optimizations.
+- */
+-const size_t squidSystemPageSize=getpagesize();
+-
+ #ifndef _USE_INLINE_
+ #include "SBuf.cci"
+ #endif
+
+=== modified file 'src/SBuf.cci'
+--- src/SBuf.cci	2009-02-26 17:23:08 +0000
++++ src/SBuf.cci	2009-03-02 15:15:49 +0000
+@@ -120,7 +120,7 @@
+ bool SBuf::cow()
+ {
+     debugs(SBUF_DEBUGSECTION,DBG_DATA,MYNAME);
+-	if (store_->RefCountCount() == 1 && !store_->isLiteral) {
++	if (store_->RefCountCount() == 1) {
+ 	    debugs(SBUF_DEBUGSECTION,DBG_DATA,"no cow needed");
+ 		return false;
+ 	}
+@@ -132,35 +132,14 @@
+  * Try to guesstimate how big a MemBlob to allocate.
+  * The result is guarranteed to be bigger than the desired
+  * size.
++ * \todo improve heuristics
+  */
+ SBuf::size_type SBuf::estimateCapacity (SBuf::size_type desired)
+ {
+     size_type given;
+-    // grow to leave headroom, using the history of the membuf to
+-    // define how much headroom to have.
+-    if (nreallocs < 50)
+-        given = (desired*12)/10;
+-    else if (nreallocs < 100)
+-        given = desired * 2;
+-    else if (nreallocs < 200)
+-        given = desired * 4;
+-    else
+-        given = desired * 8;
+-        // block allocation strategy in steps: 512b, 1k, 2k, 4k, next 4k
+-        // multiple minus malloc_overhead
+-    given+=malloc_overhead;
+-    if (given <= 128)
+-        given=128;
+-    else if (given <= 512)
+-        given=512;
+-    else if (given <= 1024)
+-        given=1024;
+-    else if (given <= 2048)
+-        given=2048;
+-    else if (given <= 4096)
+-        given=4096;
+-    else
+-        given=roundto(given,squidSystemPageSize);
++
++    given=(desired*12)/10;
++
+     debugs(SBUF_DEBUGSECTION,5,
+            MYNAME << "desired=" << desired << "returned=" << given);
+     return given;
+@@ -210,7 +189,7 @@
+ MemBlob::Pointer SBuf::getStorePrototype()
+ {
+     if (storePrototype==0)
+-        storePrototype = new MemBlob((char*)"",0,true);
++        storePrototype = new MemBlob((char*)"",0);
+     return storePrototype;
+ }
+ 
+
+=== modified file 'src/SBuf.h'
+--- src/SBuf.h	2009-02-26 17:23:08 +0000
++++ src/SBuf.h	2009-03-02 15:39:19 +0000
+@@ -45,6 +45,7 @@
+ 
+ #define SBUF_DEBUGSECTION 24
+ 
++
+ /* squid string placeholder (for printf) */
+ #ifndef SQUIDSTRINGPH
+ #define SQUIDSTRINGPH "%.*s"
+@@ -71,10 +72,6 @@
+     SBufStats();
+ };
+ 
+-/**
+- * The system page size, as detected at runtime.
+- */
+-extern const size_t squidSystemPageSize;
+ 
+ /**
+  * String-Buffer hybrid class (UniversalBuffer)
+@@ -145,7 +142,6 @@
+     void terminate();
+ 
+     SBuf& importCString(char * cstr, size_type len=npos);
+-    static SBuf importLiteral(const char *cstr);
+ 
+     char* exportCopy() const;
+     size_type copy(char *buf, size_type buflen) const;
+
+=== modified file 'src/mem.cc'
+--- src/mem.cc	2009-01-21 03:47:47 +0000
++++ src/mem.cc	2009-03-02 17:16:14 +0000
+@@ -58,24 +58,34 @@
+ static double xm_deltat = 0;
+ 
+ /* string pools */
+-#define mem_str_pool_count 3
++#define mem_str_pool_count 6
+ 
+ static const struct {
+     const char *name;
+     size_t obj_size;
+ }
+ 
++/* todo: eventually resolve the String/Buffer mempool dualism. */
+ StrPoolsAttrs[mem_str_pool_count] = {
+ 
+     {
+         "Short Strings", MemAllocator::RoundedSize(36),
+     },				/* to fit rfc1123 and similar */
+     {
+-        "Medium Strings", MemAllocator::RoundedSize(128),
++        "128b Strings", MemAllocator::RoundedSize(128),
+     },				/* to fit most urls */
+     {
+-        "Long Strings", MemAllocator::RoundedSize(512)
+-    }				/* other */
++        "512b Strings", MemAllocator::RoundedSize(512)
++    },
++    {
++        "1k Strings", MemAllocator::RoundedSize(1024)
++    },
++    {
++        "2k Strings", MemAllocator::RoundedSize(2048)
++    },
++    {
++        "4k Strings", MemAllocator::RoundedSize(4096)
++    }
+ };
+ 
+ static struct {
+@@ -186,7 +196,18 @@
+     MemPools[type]->free(p);
+ }
+ 
+-/* allocate a variable size buffer using best-fit pool */
++/**
++ * System pagesize, detected at startup-time.
++ * Used for various memory management optimizations.
++ */
++const size_t squidSystemPageSize=getpagesize();
++
++/**
++ * allocate a variable size buffer using best-fit pool
++ * \return pointer to the allocated buffer
++ * \note the actually-allocated memory block size is returned by altering the
++ *      value pointed to by gross_size
++ */
+ void *
+ memAllocString(size_t net_size, size_t * gross_size)
+ {
+@@ -194,18 +215,35 @@
+     MemAllocator *pool = NULL;
+     assert(gross_size);
+ 
++    debugs(13,9,HERE << "got request for " << net_size);
++
+     for (i = 0; i < mem_str_pool_count; i++) {
+         if (net_size <= StrPoolsAttrs[i].obj_size) {
+             pool = StrPools[i].pool;
++            *gross_size =  StrPoolsAttrs[i].obj_size;
++            debugs(13,9,HERE << "selected pool @ " << static_cast<void*>(pool) <<
++                " of size " << StrPoolsAttrs[i].obj_size);
+             break;
+         }
+     }
+ 
+-    *gross_size = pool ? StrPoolsAttrs[i].obj_size : net_size;
++    if (pool==NULL) {
++        if (StrPools[0].pool) { //initialization has taken place.
++            /// \todo use a boolean flag rather than this indirect detection?
++            debugs(13,9,HERE << "no pool. Rounding to page size");
++            *gross_size = roundto(net_size,squidSystemPageSize);
++        } else {
++            debugs(13,9,HERE << "MemPools have not initialized yet. Not rounding.");
++            *gross_size=net_size;
++        }
++    }
++
+     assert(*gross_size >= net_size);
+     memMeterInc(StrCountMeter);
+     memMeterAdd(StrVolumeMeter, *gross_size);
+-    return pool ? pool->alloc() : xcalloc(1, net_size);
++
++    debugs(13,9,HERE << "returning allocated size " << *gross_size);
++    return pool ? pool->alloc() : xcalloc(1, *gross_size);
+ }
+ 
+ extern size_t memStringCount();
+@@ -220,7 +258,10 @@
+     return result;
+ }
+ 
+-/* free buffer allocated with memAllocString() */
++/**
++ *  free buffer allocated with memAllocString()
++ *  \note the size parameter MUST match a pool size.
++ */
+ void
+ memFreeString(size_t size, void *buf)
+ {
+
