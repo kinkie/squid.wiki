@@ -1,0 +1,33 @@
+# acl are shared among instances
+include /usr/local/etc/lab/common.acl.conf
+
+http_port 3128
+
+#add backends
+cache_peer localhost parent 4001 0 carp login=PASS name=backend-1
+cache_peer localhost parent 4002 0 carp login=PASS name=backend-2
+
+#you want the frontend to have a significant cache_mem
+cache_mem 512 MB
+
+refresh_pattern ^ftp:		1440	20%	10080
+refresh_pattern ^gopher:	1440	0%	1440
+refresh_pattern -i (/cgi-bin/|\?) 0	0%	0
+refresh_pattern .		0	20%	4320
+
+shutdown_lifetime 3 second
+#debug_options all,8
+
+# change /tmp to your own log directory, e.g. /var/log/squid
+access_log /var/log/squid/frontend.access.log
+cache_log /var/log/squid/frontend.cache.log
+pid_filename /var/log/squid/frontend.pid
+
+# add user authentication and similar options
+http_access allow manager localhost
+http_access deny manager
+http_access deny !Safe_ports
+http_access deny CONNECT !SSL_ports
+http_access allow localnet
+http_access allow localhost
+http_access deny all
