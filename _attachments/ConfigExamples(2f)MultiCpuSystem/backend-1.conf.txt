@@ -1,0 +1,14 @@
+# acl are shared among instances
+include /usr/local/etc/lab/common.acl.conf
+
+http_port 127.0.0.1:4001
+visible_hostname backend-1
+unique_hostname backend-1
+cache_dir aufs /mnt/cache-1 10240 128 128
+
+# change /var/log/squid to your own log directory
+access_log /var/log/squid/backend-1.access.log
+cache_log /var/log/squid/backend-1.cache.log
+pid_filename /var/log/squid/backend-1.pid
+
+include /usr/local/etc/lab/common.backend.conf
