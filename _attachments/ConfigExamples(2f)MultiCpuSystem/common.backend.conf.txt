@@ -1,0 +1,16 @@
+#you want the backend to have a small cache_mem
+cache_mem 4 MB
+
+refresh_pattern ^ftp:		1440	20%	10080
+refresh_pattern ^gopher:	1440	0%	1440
+refresh_pattern -i (/cgi-bin/|\?) 0	0%	0
+refresh_pattern .		0	20%	4320
+
+shutdown_lifetime 3 second
+#debug_options all,8
+
+# add user authentication and similar options
+http_access deny !Safe_ports
+http_access deny CONNECT !SSL_ports
+http_access allow localhost
+http_access deny all
