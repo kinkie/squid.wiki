@@ -1,0 +1,22 @@
+dnl let's try to understand what is the right flag for -Werror
+dnl set in $squid_cv_werror_flag
+AC_MSG_CHECKING(how to instruct the compiler to be strict on errors)
+dnl gcc
+if test "x${squid_cv_werror_flag}" = "x"
+then
+       if test "$GCC" = "yes" ; then
+               squid_cv_werror_flag="-Werror"
+       fi
+fi
+dnl sunpro-cc
+dnl also includes ugly hack for -fhuge-objects
+if test "x$squid_cv_werror_flag" = "x"
+then
+       AC_RUN_IFELSE([AC_LANG_PROGRAM([#include <stdio.h>],[return __SUNPRO_CC;])],
+       [squid_cv_werror_flag="-errwarn=%all"
+         HUGE_OBJECT_FLAG=""
+        ], [ ])
+fi
+AC_MSG_RESULT($squid_cv_werror_flag)
+
+
