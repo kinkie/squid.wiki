@@ -1,0 +1,21 @@
+BEGIN:VCALENDAR
+PRODID:-//Mozilla.org/NONSGML Mozilla Calendar V1.1//EN
+VERSION:2.0
+TZ:UTC
+METHOD:REQUEST
+BEGIN:VEVENT
+CREATED:20160307T032018Z
+LAST-MODIFIED:20160307T032341Z
+DTSTAMP:20160307T032341Z
+UID:e607c6cd-f011-45b3-b298-dfe721abe128
+SUMMARY:Squid Board IRC\\SKYPE meeting
+DTSTART:20160414T140000Z
+DTEND:20160414T170000Z
+TRANSP:OPAQUE
+LOCATION:#squid-dev at irc.freenode.net
+DESCRIPTION:Draft Agenda - Meeting #19\n\nOpening of the meeting\nSelectio
+ n of meeting officials\nAgenda bashing and approval\nLast meeting minutes 
+ approval\nReview of action points from last meeting\nNext meeting scheduli
+ ng\nOpen floor:
+END:VEVENT
+END:VCALENDAR
