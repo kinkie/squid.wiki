@@ -1,0 +1,30 @@
+--- src/adapter_gzip.cc		Wed Jun  8 21:21:10 2016
++++ src/adapter_gzip.cc		Wed Jun  8 22:38:26 2016
+@@ -367,7 +367,7 @@
+ 
+ 	/**
+ 	 * Checks the Content-Type response header.
+-	 * At this time, only responses with "text/*" content-type are allowed to be compressed.
++	 * text/*,application/xml|x-javascript|javascript|x-protobuffer types supported
+ 	 */
+ 	static const libecap::Name contentTypeName("Content-Type");
+ 	
+@@ -384,7 +384,17 @@
+ 			contentTypeType = contentTypeString.substr(0,4);
+ 			if(strstr(contentTypeType.c_str(),"text")) {
+ 				this->requirements.responseContentTypeOk = true;
+-			}
++			} else if((strstr(contentTypeType.c_str(),"appl"))||(contentType.size >=15)) {
++				contentTypeType = contentTypeString.substr(12,3);
++				//  application/xml
++                                  if(strstr(contentTypeType.c_str(),"xml"))
++					{this->requirements.responseContentTypeOk = true;}
++			} else if((strstr(contentTypeType.c_str(),"appl"))||(contentType.size >=22 && contentType.size <= 25)) {
++                                contentTypeType = contentTypeString.substr(12,10);
++				// application/javascript|x-javascript|x-protobuffer
++                                  if((strstr(contentTypeType.c_str(),"x-javascri"))||(strstr(contentTypeType.c_str(),"javascript"))||(strstr(contentTypeType.c_str(),"x-protobuf")))
++					{this->requirements.responseContentTypeOk = true;}
++                        }
+ 		}
+ 	}
+ 
