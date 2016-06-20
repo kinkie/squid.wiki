@@ -1,0 +1,30 @@
+--- src/adapter_gzip.cc		Sun Jun 19 04:34:01 2016
++++ src/adapter_gzip.cc		Tue Jun 21 02:31:31 2016
+@@ -385,6 +385,18 @@
+ 			if(strstr(contentTypeType.c_str(),"text")) {
+ 				this->requirements.responseContentTypeOk = true;
+ 			}
++			else if(strstr(contentTypeString.c_str(),"application/xml")) {
++				this->requirements.responseContentTypeOk = true; 
++			}
++			else if(strstr(contentTypeString.c_str(),"application/javascript")) {
++				this->requirements.responseContentTypeOk = true;
++			}
++			else if(strstr(contentTypeString.c_str(),"application/x-javascript")) {
++				this->requirements.responseContentTypeOk = true;
++			}
++			else if(strstr(contentTypeString.c_str(),"application/x-protobuffer")) {
++				this->requirements.responseContentTypeOk = true;
++			}
+ 		}
+ 	}
+ 
+@@ -412,7 +424,7 @@
+ 	adapted->header().add(name, value);
+ 	
+ 
+-	// Add "Vary: Accept-Encoding" response header if Content-Type is "text/html"
++	// Add "Vary: Accept-Encoding" response header if Content-Type is supported type
+ 	if(requirements.responseContentTypeOk) {
+ 		static const libecap::Name varyName("Vary");
+ 		const libecap::Header::Value varyValue = libecap::Area::FromTempString("Accept-Encoding");
