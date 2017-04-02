@@ -1,0 +1,44 @@
+#!/bin/bash
+#
+# (c) 2017, Yuri Voinov <yvoinov@gmail.com>
+#
+# 
+# [icap_stat]
+# env.hostname localhost
+# env.port 1344
+#
+
+. $MUNIN_LIBDIR/plugins/plugin.sh
+
+if [ "$1" = "autoconf" ]; then
+        echo yes
+        exit 0
+fi
+
+# Defaults if no configuration
+l_host=${l_host:="localhost"}
+l_port=${l_port:="1344"}
+
+processes="Children Free Used Started Closed Crashed Closing"
+
+# ICAP processes
+if [ "$1" = "config" ]; then
+	echo 'graph_title ICAP processes'
+	echo 'graph_args --base 1024 -l 0'
+	echo 'graph_vlabel Count'
+	echo 'graph_category icap'
+	echo 'graph_info This graph shows the processes data of ICAP server'
+
+	for proc in $processes; do
+    		echo "$proc.label $proc"
+	done
+	exit 0
+fi
+
+echo "Children.value" `/usr/local/bin/c-icap-client -d 0 -s "info?view=text" -i $l_host -p $l_port -req use-any-url | grep "Children number:" | cut -f2 -d":" | cut -f2 -d" "`
+echo "Free.value" `/usr/local/bin/c-icap-client -d 0 -s "info?view=text" -i $l_host -p $l_port -req use-any-url | grep "Free Servers:" | cut -f2 -d":" | cut -f2 -d" "`
+echo "Used.value" `/usr/local/bin/c-icap-client -d 0 -s "info?view=text" -i $l_host -p $l_port -req use-any-url | grep "Used Servers:" | cut -f2 -d":" | cut -f2 -d" "`
+echo "Started.value" `/usr/local/bin/c-icap-client -d 0 -s "info?view=text" -i $l_host -p $l_port -req use-any-url | grep "Started Processes:" | cut -f2 -d":" | cut -f2 -d" "`
+echo "Closed.value" `/usr/local/bin/c-icap-client -d 0 -s "info?view=text" -i $l_host -p $l_port -req use-any-url | grep "Closed Processes:" | cut -f2 -d":" | cut -f2 -d" "`
+echo "Crashed.value" `/usr/local/bin/c-icap-client -d 0 -s "info?view=text" -i $l_host -p $l_port -req use-any-url | grep "Crashed Processes:" | cut -f2 -d":" | cut -f2 -d" "`
+echo "Closing.value" `/usr/local/bin/c-icap-client -d 0 -s "info?view=text" -i $l_host -p $l_port -req use-any-url | grep "Closing Processes:" | cut -f2 -d":" | cut -f2 -d" "`
